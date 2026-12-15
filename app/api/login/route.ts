@@ -43,9 +43,11 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const { email, password } = await request.json().catch(() => ({}))
+  const body = await request.json().catch(() => null)
+  const email = typeof body?.email === "string" ? body.email : ""
+  const password = typeof body?.password === "string" ? body.password : ""
 
-  if (!checkCredentials(email ?? "", password ?? "")) {
+  if (!checkCredentials(email, password)) {
     recordFailure(key)
     return NextResponse.json(
       { error: "E-mail ou senha invalidos." },

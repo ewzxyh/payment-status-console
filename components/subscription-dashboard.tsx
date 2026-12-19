@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import useSWR from "swr"
 import { LogOut, RefreshCw, Copy, UserPlus } from "lucide-react"
 import {
@@ -54,12 +54,16 @@ export function SubscriptionDashboard({ admin = false }: { admin?: boolean }) {
   const month =
     activeMonth && monthKeys.includes(activeMonth) ? activeMonth : monthKeys[0] ?? ""
 
-  const statusMap = appData.months[month] ?? {}
+  const statusMap = useMemo(
+    () => appData.months[month] ?? {},
+    [appData.months, month],
+  )
   const members = appData.members
 
-  function statusOf(id: string): PaymentStatus {
-    return normalizeStatus(statusMap[id])
-  }
+  const statusOf = useCallback(
+    (id: string): PaymentStatus => normalizeStatus(statusMap[id]),
+    [statusMap],
+  )
 
   async function persist(next: AppData) {
     setSaving(true)
@@ -114,10 +118,11 @@ export function SubscriptionDashboard({ admin = false }: { admin?: boolean }) {
   }
 
   function saveMember(input: { name: string; phone?: string }) {
-    if (editor.member) {
+    const editingMember = editor.member
+    if (editingMember) {
       // Editar existente
       const nextMembers = members.map((m) =>
-        m.id === editor.member!.id ? { ...m, ...input } : m,
+        m.id === editingMember.id ? { ...m, ...input } : m,
       )
       persist({ ...appData, members: nextMembers })
     } else {
@@ -150,7 +155,7 @@ export function SubscriptionDashboard({ admin = false }: { admin?: boolean }) {
       },
       { pago: 0, "nao-pago": 0 } as Record<PaymentStatus, number>,
     )
-  }, [members, statusMap])
+  }, [members, statusOf])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -163,7 +168,7 @@ export function SubscriptionDashboard({ admin = false }: { admin?: boolean }) {
         filter === "todos" || statusOf(m.id) === filter
       return matchesQuery && matchesFilter
     })
-  }, [members, query, filter, statusMap])
+  }, [members, query, filter, statusOf])
 
   const filters: { key: Filter; label: string }[] = [
     { key: "todos", label: "Todos" },

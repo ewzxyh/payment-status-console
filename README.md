@@ -156,7 +156,7 @@ http://localhost:3000/admin
 bun run dev      # Start the development server
 bun run build    # Create a production build
 bun run start    # Start the production server
-bun run lint     # Run the lint script when eslint is installed
+bun run lint     # Run Biome linter
 ```
 
 Project-specific test:

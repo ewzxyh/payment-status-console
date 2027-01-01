@@ -1,42 +1,63 @@
-// Utilitários de mês no formato "YYYY-MM" (seguros para cliente e servidor)
+const MONTHS_LONG = [
+	"Janeiro",
+	"Fevereiro",
+	"Março",
+	"Abril",
+	"Maio",
+	"Junho",
+	"Julho",
+	"Agosto",
+	"Setembro",
+	"Outubro",
+	"Novembro",
+	"Dezembro",
+] as const;
+
+const MONTHS_SHORT = [
+	"Jan",
+	"Fev",
+	"Mar",
+	"Abr",
+	"Mai",
+	"Jun",
+	"Jul",
+	"Ago",
+	"Set",
+	"Out",
+	"Nov",
+	"Dez",
+] as const;
+
+const countFmt = new Intl.NumberFormat("pt-BR");
+
+export const formatCount = (value: number): string => countFmt.format(value);
 
 export function currentMonthKey(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+	const now = new Date();
+	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
 export function isValidMonthKey(key: string): boolean {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(key)
+	return /^\d{4}-(0[1-9]|1[0-2])$/.test(key);
 }
 
-// "2026-01" -> "Janeiro de 2026"
 export function monthLabel(key: string): string {
-  if (!isValidMonthKey(key)) return key
-  const [year, month] = key.split("-").map(Number)
-  const date = new Date(year, month - 1, 1)
-  const label = date.toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-  })
-  return label.charAt(0).toUpperCase() + label.slice(1)
+	if (!isValidMonthKey(key)) return key;
+	return `${MONTHS_LONG[Number(key.slice(5, 7)) - 1]} de ${key.slice(0, 4)}`;
 }
 
-// "2026-01" -> "Jan/26" (compacto para abas)
 export function monthShort(key: string): string {
-  if (!isValidMonthKey(key)) return key
-  const [year, month] = key.split("-").map(Number)
-  const date = new Date(year, month - 1, 1)
-  const m = date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")
-  return `${m.charAt(0).toUpperCase() + m.slice(1)}/${String(year).slice(2)}`
+	if (!isValidMonthKey(key)) return key;
+	return `${MONTHS_SHORT[Number(key.slice(5, 7)) - 1]}/${key.slice(2, 4)}`;
 }
 
 export function addMonthKey(key: string, delta: number): string {
-  const [year, month] = key.split("-").map(Number)
-  const date = new Date(year, month - 1 + delta, 1)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
+	const total =
+		Number(key.slice(0, 4)) * 12 + (Number(key.slice(5, 7)) - 1) + delta;
+	if (total < 0) return "-0001-01";
+	return `${String(Math.floor(total / 12)).padStart(4, "0")}-${String((total % 12) + 1).padStart(2, "0")}`;
 }
 
-// Ordena do mais recente para o mais antigo
 export function sortMonthsDesc(keys: string[]): string[] {
-  return [...keys].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+	return [...keys].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 }

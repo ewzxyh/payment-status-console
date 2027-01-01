@@ -1,133 +1,177 @@
-"use client"
+"use client";
 
-import { useMemo, useState } from "react"
-import { Copy, Check, X } from "lucide-react"
-import {
-  DEFAULT_STATUS,
-  type AppData,
-} from "@/lib/members"
-import { monthLabel, sortMonthsDesc } from "@/lib/month"
-import { oaTrack } from "@/lib/oa"
+import { Check, Copy } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Modal, PillButton } from "@/components/ui";
+import { type AppData, resolveMemberStatus } from "@/lib/members";
+import { formatCount, monthLabel, sortMonthsDesc } from "@/lib/month";
+import { oaTrack } from "@/lib/oa";
 
 type Props = {
-  data: AppData
-  monthKeys: string[]
-  onClose: () => void
-}
+	data: AppData;
+	monthKeys: string[];
+	activeMonth?: string;
+	onClose: () => void;
+};
 
 function buildText(data: AppData, months: string[]): string {
-  const ordered = sortMonthsDesc(months)
-  const blocks = ordered.map((mk) => {
-    const map = data.months[mk] ?? {}
-    const lines = data.members.map((m) => {
-      const paid = (map[m.id] ?? DEFAULT_STATUS) === "pago"
-      return `- ${paid ? "✅" : "❌"} ${m.name}`
-    })
-    return `📅 ${monthLabel(mk)}\n${lines.join("\n")}`
-  })
-  return blocks.join("\n\n")
+	return sortMonthsDesc(months)
+		.map((mk) => {
+			const map = data.months[mk] ?? {};
+			const lines = data.members.map(
+				(m) =>
+					`- ${resolveMemberStatus(m, map) === "pago" ? "✅" : "❌"} ${m.name}`,
+			);
+			return `📅 ${monthLabel(mk)}\n${lines.join("\n")}`;
+		})
+		.join("\n\n");
 }
 
-export function CopyExport({ data, monthKeys, onClose }: Props) {
-  const [selected, setSelected] = useState<string[]>(monthKeys.slice(0, 1))
-  const [copied, setCopied] = useState(false)
+async function copyToClipboard(text: string): Promise<boolean> {
+	if (navigator.clipboard?.writeText) {
+		try {
+			await navigator.clipboard.writeText(text);
+			return true;
+		} catch {
+			// Fallback below
+		}
+	}
+	try {
+		const area = document.createElement("textarea");
+		area.value = text;
+		area.setAttribute("readonly", "");
+		area.style.position = "fixed";
+		area.style.opacity = "0";
+		document.body.appendChild(area);
+		area.select();
+		const ok = document.execCommand("copy");
+		document.body.removeChild(area);
+		return ok;
+	} catch {
+		return false;
+	}
+}
 
-  const text = useMemo(
-    () => (selected.length ? buildText(data, selected) : ""),
-    [data, selected],
-  )
+export function CopyExport({ data, monthKeys, activeMonth, onClose }: Props) {
+	const [selected, setSelected] = useState<string[]>(() =>
+		activeMonth && monthKeys.includes(activeMonth)
+			? [activeMonth]
+			: monthKeys.slice(0, 1),
+	);
+	const [copyState, setCopyState] = useState<"idle" | "copied" | "error">(
+		"idle",
+	);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function toggle(mk: string) {
-    setSelected((prev) =>
-      prev.includes(mk) ? prev.filter((k) => k !== mk) : [...prev, mk],
-    )
-    setCopied(false)
-  }
+	useEffect(
+		() => () => {
+			if (timerRef.current) clearTimeout(timerRef.current);
+		},
+		[],
+	);
 
-  async function copy() {
-    if (!text) return
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      oaTrack("export_copied", { months: selected.length })
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-    }
-  }
+	const selectedSet = useMemo(() => new Set(selected), [selected]);
+	const text = useMemo(
+		() => (selected.length ? buildText(data, selected) : ""),
+		[data, selected],
+	);
+	const allSelected =
+		monthKeys.length > 0 && selected.length === monthKeys.length;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Copiar meses"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[85vh] w-full max-w-lg flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold">Copiar meses</h2>
-            <p className="text-sm text-muted-foreground">
-              Selecione um ou mais meses para gerar a lista com ✅ / ❌.
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Fechar"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+	function updateSelection(next: string[]) {
+		if (timerRef.current) clearTimeout(timerRef.current);
+		setCopyState("idle");
+		setSelected(next);
+	}
 
-        <div className="flex flex-wrap gap-2">
-          {monthKeys.map((mk) => {
-            const on = selected.includes(mk)
-            return (
-              <button
-                key={mk}
-                onClick={() => toggle(mk)}
-                aria-pressed={on}
-                className={
-                  "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors " +
-                  (on
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground hover:bg-accent")
-                }
-              >
-                {on && <Check className="h-3.5 w-3.5" />}
-                {monthLabel(mk)}
-              </button>
-            )
-          })}
-        </div>
+	async function copy() {
+		if (!text) return;
+		if (await copyToClipboard(text)) {
+			setCopyState("copied");
+			oaTrack("export_copied", { months: selected.length });
+			if (timerRef.current) clearTimeout(timerRef.current);
+			timerRef.current = setTimeout(() => setCopyState("idle"), 2000);
+		} else {
+			setCopyState("error");
+		}
+	}
 
-        <pre className="min-h-32 flex-1 overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-secondary/50 p-3 text-sm leading-relaxed">
-          {text || "Selecione ao menos um mês."}
-        </pre>
+	return (
+		<Modal
+			title="Copiar meses"
+			description="Selecione um ou mais meses para gerar a lista pronta para envio."
+			size="lg"
+			onClose={onClose}
+		>
+			<div className="flex items-center justify-between gap-2">
+				<span className="text-xs text-muted-foreground tabular-nums">
+					{formatCount(selected.length)} de {formatCount(monthKeys.length)}{" "}
+					selecionados
+				</span>
+				{monthKeys.length > 1 && (
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={() => updateSelection(allSelected ? [] : [...monthKeys])}
+					>
+						{allSelected ? "Limpar" : "Selecionar todos"}
+					</Button>
+				)}
+			</div>
 
-        <button
-          onClick={copy}
-          disabled={!text}
-          className="flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
-          {copied ? (
-            <>
-              <Check className="h-4 w-4" />
-              Copiado!
-            </>
-          ) : (
-            <>
-              <Copy className="h-4 w-4" />
-              Copiar lista
-            </>
-          )}
-        </button>
-      </div>
-    </div>
-  )
+			<fieldset
+				className="flex min-w-0 flex-wrap gap-1.5"
+				aria-label="Meses para exportar"
+			>
+				{monthKeys.map((mk) => {
+					const on = selectedSet.has(mk);
+					return (
+						<PillButton
+							key={mk}
+							active={on}
+							onClick={() =>
+								updateSelection(
+									on ? selected.filter((k) => k !== mk) : [...selected, mk],
+								)
+							}
+							className="text-xs"
+						>
+							{on && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+							{monthLabel(mk)}
+						</PillButton>
+					);
+				})}
+			</fieldset>
+
+			<pre className="min-h-32 flex-1 overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-surface-subtle p-3.5 font-mono text-xs leading-relaxed text-foreground">
+				{text || "Selecione ao menos um mês."}
+			</pre>
+
+			{copyState === "error" && (
+				<p role="alert" className="text-xs font-medium text-unpaid">
+					Não foi possível acessar a área de transferência. Selecione o texto
+					manualmente.
+				</p>
+			)}
+
+			<Button
+				variant="primary"
+				onClick={copy}
+				disabled={!text}
+				className="w-full"
+			>
+				{copyState === "copied" ? (
+					<>
+						<Check className="h-4 w-4" aria-hidden="true" />
+						Copiado
+					</>
+				) : (
+					<>
+						<Copy className="h-4 w-4" aria-hidden="true" />
+						Copiar lista
+					</>
+				)}
+			</Button>
+		</Modal>
+	);
 }

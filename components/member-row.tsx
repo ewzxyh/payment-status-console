@@ -1,129 +1,127 @@
-"use client"
+"use client";
 
-import { Check, X, Pencil, Trash2 } from "lucide-react"
-import { statusConfig, type Member, type PaymentStatus } from "@/lib/members"
+import { Check, Pencil, X } from "lucide-react";
+import { Button, ConfirmDeleteButton, focusRing } from "@/components/ui";
+import { type Member, type PaymentStatus, statusLabel } from "@/lib/members";
 
 type Props = {
-  member: Member
-  status: PaymentStatus
-  initials: string
-  readOnly?: boolean
-  onCycle?: () => void
-  onSetStatus?: (status: PaymentStatus) => void
-  onEdit?: () => void
-  onRemove?: () => void
-}
+	member: Member;
+	status: PaymentStatus;
+	initials: string;
+	readOnly?: boolean;
+	pending?: boolean;
+	onToggle?: () => void;
+	onEdit?: () => void;
+	onRemove?: () => void;
+};
 
-const statusStyles: Record<PaymentStatus, string> = {
-  pago: "bg-paid text-paid-foreground",
-  "nao-pago": "bg-unpaid text-unpaid-foreground",
-}
-
-const statusIcon: Record<PaymentStatus, typeof Check> = {
-  pago: Check,
-  "nao-pago": X,
-}
-
-const quickActions: PaymentStatus[] = ["nao-pago", "pago"]
+const pillStyles: Record<
+	PaymentStatus,
+	{ static: string; interactive: string }
+> = {
+	pago: {
+		static: "border-paid-border bg-paid-soft text-paid",
+		interactive: "border-paid-border bg-paid-soft text-paid hover-paid",
+	},
+	"nao-pago": {
+		static: "border-unpaid-border bg-unpaid-soft text-unpaid",
+		interactive: "border-unpaid-border bg-unpaid-soft text-unpaid hover-unpaid",
+	},
+};
 
 export function MemberRow({
-  member,
-  status,
-  initials,
-  readOnly = false,
-  onCycle,
-  onSetStatus,
-  onEdit,
-  onRemove,
+	member,
+	status,
+	initials,
+	readOnly = false,
+	pending = false,
+	onToggle,
+	onEdit,
+	onRemove,
 }: Props) {
-  const Icon = statusIcon[status]
+	const Icon = status === "pago" ? Check : X;
+	const label = statusLabel[status];
+	const nextLabel =
+		statusLabel[status === "pago" ? "nao-pago" : "pago"].toLocaleLowerCase(
+			"pt-BR",
+		);
 
-  return (
-    <li className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-3">
-      <div
-        aria-hidden="true"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground"
-      >
-        {initials}
-      </div>
+	return (
+		<li className="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+			<div
+				aria-hidden="true"
+				className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-xs font-semibold text-muted-foreground sm:h-9 sm:w-9"
+			>
+				{initials}
+			</div>
 
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{member.name}</p>
-        {member.phone && (
-          <p className="truncate text-xs text-muted-foreground">{member.phone}</p>
-        )}
-      </div>
+			<div className="min-w-0 flex-1">
+				<div className="flex items-center gap-1.5">
+					<p className="truncate text-sm font-medium text-foreground">
+						{member.name}
+					</p>
+					{!readOnly && member.alwaysPaid && (
+						<span className="shrink-0 rounded-full border border-paid-border bg-paid-soft px-1.5 py-0.5 text-xs font-medium text-paid">
+							Sempre pago
+						</span>
+					)}
+				</div>
+				{member.phone && (
+					<p className="truncate text-xs text-muted-foreground tabular-nums">
+						{member.phone}
+					</p>
+				)}
+			</div>
 
-      {readOnly ? (
-        /* Etiqueta estática de status (somente visualização) */
-        <span
-          className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${statusStyles[status]}`}
-        >
-          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-          {statusConfig[status].short}
-        </span>
-      ) : (
-        <>
-          {/* Ações rápidas (visíveis em telas maiores) */}
-          <div
-            className="hidden items-center gap-1 sm:flex"
-            role="group"
-            aria-label={`Definir status de ${member.name}`}
-          >
-            {quickActions.map((s) => {
-              const QIcon = statusIcon[s]
-              const active = status === s
-              return (
-                <button
-                  key={s}
-                  onClick={() => onSetStatus?.(s)}
-                  aria-pressed={active}
-                  title={statusConfig[s].label}
-                  className={
-                    "flex h-8 w-8 items-center justify-center rounded-lg transition-colors " +
-                    (active
-                      ? statusStyles[s]
-                      : "bg-secondary text-muted-foreground hover:bg-accent hover:text-accent-foreground")
-                  }
-                >
-                  <QIcon className="h-4 w-4" />
-                  <span className="sr-only">{statusConfig[s].label}</span>
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Badge clicável que alterna o status (principal em mobile) */}
-          <button
-            onClick={onCycle}
-            aria-label={`Status de ${member.name}: ${statusConfig[status].label}. Clique para alterar.`}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-transform active:scale-95 sm:hidden ${statusStyles[status]}`}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {statusConfig[status].short}
-          </button>
-
-          {/* Editar / remover membro */}
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              onClick={onEdit}
-              title="Editar membro"
-              aria-label={`Editar ${member.name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-            <button
-              onClick={onRemove}
-              title="Remover membro"
-              aria-label={`Remover ${member.name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-muted-foreground transition-colors hover:bg-unpaid hover:text-unpaid-foreground"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-        </>
-      )}
-    </li>
-  )
+			{readOnly ? (
+				<span
+					className={`inline-flex min-w-22 shrink-0 items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium sm:min-w-24 ${pillStyles[status].static}`}
+				>
+					<Icon className="h-3.5 w-3.5" aria-hidden="true" />
+					{label}
+				</span>
+			) : (
+				<div
+					className={`flex shrink-0 items-center gap-1 sm:gap-1.5 ${pending ? "opacity-60" : ""}`}
+				>
+					{member.alwaysPaid ? (
+						<span
+							title="Membro marcado como sempre pago. Altere em Editar membro."
+							className={`inline-flex h-8 min-w-22 shrink-0 items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs font-medium sm:min-w-24 ${pillStyles.pago.static}`}
+						>
+							<Check className="h-3.5 w-3.5" aria-hidden="true" />
+							{statusLabel.pago}
+						</span>
+					) : (
+						<button
+							type="button"
+							disabled={pending}
+							onClick={onToggle}
+							aria-pressed={status === "pago"}
+							aria-label={`${member.name}: ${label}. Clique para marcar como ${nextLabel}.`}
+							className={`pressable inline-flex h-8 min-w-22 shrink-0 items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs font-medium disabled:pointer-events-none sm:min-w-24 ${focusRing} ${pillStyles[status].interactive}`}
+						>
+							<Icon className="h-3.5 w-3.5" aria-hidden="true" />
+							{label}
+						</button>
+					)}
+					<Button
+						variant="ghost"
+						size="icon"
+						disabled={pending}
+						onClick={onEdit}
+						title="Editar membro"
+						aria-label={`Editar ${member.name}`}
+					>
+						<Pencil className="h-4 w-4" aria-hidden="true" />
+					</Button>
+					<ConfirmDeleteButton
+						label={`Remover ${member.name}`}
+						disabled={pending}
+						onConfirm={() => onRemove?.()}
+					/>
+				</div>
+			)}
+		</li>
+	);
 }
